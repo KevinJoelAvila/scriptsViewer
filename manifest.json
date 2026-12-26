@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.yourusername.script-runner",
+  "name": "Script Runner",
+  "version": "1.0.0",
+  "author": "Your Name <you@example.com>",
+  "license": "MIT",
+  "description": "Super+F9 opens a dmenu-style modal listing executable scripts from ~/.local/bin with descriptions from script headers.",
+  "kinds": ["service", "menu"],
+  "keepLoaded": true,
+  "entryPoints": {
+    "service": "shell/Service.qml",
+    "menu": "shell/Launcher.qml"
+  }
+}
