@@ -11,7 +11,7 @@ Scope {
     property var matches: []
 
     IpcHandler {
-        target: "scriptRunner"
+        target: "io.github.kevinjoelavila.script-viewer"
         function toggle(): void { window.visible ? window.hide() : window.show() }
     }
 

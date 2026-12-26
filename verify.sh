@@ -12,6 +12,6 @@ qmllint -I "$OMARCHY_PATH/shell" "$PLUGIN_DIR"/shell/*.qml
 
 echo "== rescan =="
 omarchy-shell shell rescanPlugins
-omarchy plugin list --json | grep -i 'script-runner' || echo "NOT FOUND"
+omarchy plugin list --json | grep -i 'script-viewer' || echo "NOT FOUND"
 
 echo "OK"
