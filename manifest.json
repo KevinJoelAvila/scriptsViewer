@@ -3,13 +3,11 @@
   "id": "io.github.kevinjoelavila.script-viewer",
   "name": "Script Viewer",
   "version": "1.0.0",
-  "author": "Kevin Avila Romo <kevin.arj5@gmail.com>",
-  "license": "MIT",
-  "description": "Super+F9 opens a dmenu-style modal listing executable scripts from ~/.local/bin with descriptions from script headers.",
-  "kinds": ["service", "menu"],
-  "keepLoaded": true,
+  "author": "Kevin Joel Avila",
+  "description": "An overlay that lists and executes user-created shell scripts from ~/.local/bin, showing their scName and ScDescription parsed from the script headers.",
+  "kinds": ["overlay"],
   "entryPoints": {
-    "service": "Service.qml",
-    "menu": "Launcher.qml"
-  }
+    "overlay": "ScriptViewer.qml"
+  },
+  "defaults": {}
 }

@@ -1,228 +1,213 @@
-pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Layouts
+import QtQuick.Controls
 import Quickshell
-import qs.Commons
 import qs.Commons as Commons
-import qs.Ui
 
-Item {
+OverlayWindow {
     id: root
-    required property var service
-    required property var shell
+    property string activeScript: ""
+    property bool filterChanged: false
+    property string _filter: ""
+    property var _scripts: []
 
-    property bool opened: false
-    property string filterText: ""
-    property int selectedIndex: 0
-    property bool cursorActive: false
-
-    property color background: Commons.Color.menu.background
-    property color foreground: Commons.Color.menu.text
-    property color border: Commons.Color.menu.border
-    property var borderSpec: Border.surfaceSpec("menu", "border", border, Math.max(1, Style.space(2)))
-    property color scrim: Commons.Color.menu.scrim
-    property color selectedBackground: Commons.Color.menu.selectedBackground
-    property color selectedText: Commons.Color.menu.selectedText
-    readonly property int cornerRadius: Style.cornerRadius
-    property string fontFamily: Style.font.menuFamily
-    property int contentMargin: Style.spacing.panelPadding
-    property int headerHeight: Math.max(Style.space(34), Style.font.title + Style.spacing.controlPaddingY * 2)
-    property int contentSpacing: Style.spacing.md
-    property int cardWidth: Math.min(Style.space(720), panel.width - Style.gapsOut * 2)
-    property int cardHeight: Math.min(Style.space(560), panel.height - Style.gapsOut * 2)
-    property int rowHeight: Math.max(Style.space(44), Style.font.body + Style.spacing.rowPaddingX * 2)
-
-    property var matches: []
-
-    function open(payloadJson) {
-        root.opened = true
-        root.filterText = ""
-        root.selectedIndex = 0
-        root.cursorActive = true
-        root.matches = root.getAllScripts("")
-        Qt.callLater(function() { keyCatcher.forceActiveFocus() })
-    }
-
-    function close() {
-        root.opened = false
-        root.filterText = ""
-        root.selectedIndex = 0
-    }
-
-    function getAllScripts(query) {
-        var out = []
-        var q = (query || "").trim().toLowerCase()
-        for (var i = 0; i < service.scriptModel.count; i++) {
-            var e = service.scriptModel.get(i)
-            if (!q || e.label.toLowerCase().includes(q) || e.description.toLowerCase().includes(q))
-                out.push(e)
+    property var scripts: {
+        var result = []
+        var baseDir = Qt.resolvedUrl("../.local/bin/").toLocalFile()
+        // Fallback: read from environment or known path
+        var homeDir = QtQuick FileManager.homeDirectory
+        var scriptsPath = homeDir + "/.local/bin"
+        var dir = new FileManager.Dir(scriptsPath)
+        if (dir.exists) {
+            var entries = dir.entryNames
+            for (var i = 0; i < entries.length; i++) {
+                var entry = entries[i]
+                if (!entry.endsWith(".sh") && !entry.endsWith(".bash")) continue
+                if (entry.startsWith(".")) continue
+                var filePath = scriptsPath + "/" + entry
+                var content = ""
+                try {
+                    var file = new File(filePath)
+                    if (file.open(File.ReadOnly)) {
+                        content = file.readAll()
+                        file.close()
+                    }
+                } catch(e) {
+                    content = ""
+                }
+                var scName = ""
+                var scDesc = ""
+                var lines = content.split("\n")
+                for (var l = 0; l < lines.length; l++) {
+                    var line = lines[l]
+                    var nameMatch = line.match(/scName\s*=\s*"([^"]+)"/)
+                    if (nameMatch) scName = nameMatch[1]
+                    var descMatch = line.match(/scDescription\s*=\s*"([^"]+)"/)
+                    if (descMatch) scDesc = descMatch[1]
+                    if (scName && scDesc) break
+                }
+                if (!scName) scName = entry
+                if (!scDesc) scDesc = ""
+                result.push({
+                    name: scName,
+                    description: scDesc,
+                    path: filePath,
+                    file: entry
+                })
+            }
         }
-        return out
+        return result
     }
 
-    function activateSelected() {
-        if (root.selectedIndex < 0 || root.selectedIndex >= root.matches.length) return
-        var item = root.matches[root.selectedIndex]
-        service.run(item.path)
-        root.close()
-    }
-
-    function select(delta) {
-        if (root.matches.length === 0) return
-        var from = root.selectedIndex + delta
-        if (from < 0) from = root.matches.length - 1
-        if (from >= root.matches.length) from = 0
-        root.selectedIndex = from
-    }
-
-    Connections {
-        target: root.service
-        function onInvoke() {
-            root.open("{}")
+    function filterScripts(query) {
+        if (!query || query.length === 0) return root.scripts
+        var lower = query.toLowerCase()
+        var filtered = []
+        for (var i = 0; i < root.scripts.length; i++) {
+            var s = root.scripts[i]
+            if (s.name.toLowerCase().indexOf(lower) !== -1 ||
+                s.description.toLowerCase().indexOf(lower) !== -1 ||
+                s.file.toLowerCase().indexOf(lower) !== -1) {
+                filtered.push(s)
+            }
         }
+        return filtered
     }
 
-    OverlayWindow {
-        id: panel
-        shown: root.opened
-        WlrLayershell.namespace: "omarchy-script-viewer"
+    function runScript(script) {
+        root.activeScript = script.path
+        Quickshell.execDetached(["bash", script.path])
+        root.hide()
+    }
+
+    Component.onCompleted: {
+        root._scripts = root.scripts
+    }
+
+    property var filteredScripts: filterScripts(root._filter)
+
+    LayerShell {
+        anchor: LayerShell.Anchor.Center
+        monitor: root.monitor
+        namespace: "script-viewer"
+        exclusivity: LayerShell.Exclusivity.Exclusive
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        color: "transparent"
 
         Rectangle {
-            anchors.fill: parent
-            color: root.scrim
-        }
-
-        MouseArea {
-            anchors.fill: parent
-            onClicked: root.close()
-        }
-
-        BorderSurface {
-            id: card
-            width: root.cardWidth
-            height: root.cardHeight
-            radius: root.cornerRadius
+            width: Math.min(root.width * 0.5, 600)
+            height: Math.min(root.height * 0.7, 500)
             anchors.centerIn: parent
-            color: root.background
-            borderSpec: root.borderSpec
-            padding: root.contentMargin
 
-            MouseArea {
+            radius: Style.cornerRadius
+            color: Style.surface("menu")
+            border.color: Border.surfaceSpec("menu", root).color
+            border.width: 1
+
+            ColumnLayout {
                 anchors.fill: parent
-                onClicked: {}
-            }
+                anchors.margins: Style.spacing.medium
 
-            Item {
-                id: keyCatcher
-                anchors.fill: parent
-                z: 0
-                focus: true
+                // Search input
+                Item {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 40
 
-                Keys.priority: Keys.BeforeItem
-                Keys.onPressed: function(event) {
-                    if (event.key === Qt.Key_Escape) {
-                        root.close()
-                        event.accepted = true
-                    } else if (event.key === Qt.Key_Down || Util.readingKey(event) === Qt.Key_Right) {
-                        root.select(1)
-                        event.accepted = true
-                    } else if (event.key === Qt.Key_Up || Util.readingKey(event) === Qt.Key_Left) {
-                        root.select(-1)
-                        event.accepted = true
-                    } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-                        root.activateSelected()
-                        event.accepted = true
-                    }
-                }
-
-                Column {
-                    anchors.fill: parent
-                    anchors.topMargin: card.contentTopInset
-                    anchors.rightMargin: card.contentRightInset
-                    anchors.bottomMargin: card.contentBottomInset
-                    anchors.leftMargin: card.contentLeftInset
-                    spacing: root.contentSpacing
-
-                    Rectangle {
-                        width: parent.width
-                        height: root.headerHeight
-                        radius: root.cornerRadius
-                        color: "transparent"
-
-                        Text {
-                            textFormat: Text.PlainText
-                            anchors.left: parent.left
-                            anchors.right: parent.right
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: root.filterText || "Search scripts..."
-                            color: root.foreground
-                            opacity: root.filterText ? 1 : 0.58
-                            font.family: root.fontFamily
-                            font.pixelSize: Style.font.heading
-                            elide: Text.ElideRight
+                    TextField {
+                        id: filterInput
+                        anchors.fill: parent
+                        anchors.margins: Style.spacing.small
+                        placeholderText: qsTr("Search scripts...")
+                        font: Style.font.menuFamily
+                        color: root.barForeground
+                        selectedColor: Style.color.accent
+                        selectionColor: Style.color.accent + "40"
+                        background: Rectangle {
+                            radius: Style.cornerRadius
+                            color: Style.color.surfaceBase
+                            border.color: Style.color.borderMuted
+                            border.width: 1
                         }
-                    }
-
-                    Item {
-                        width: parent.width
-                        height: parent.height - root.headerHeight - root.contentSpacing
-
-                        ListView {
-                            id: list
-                            anchors.fill: parent
-                            clip: true
-                            model: root.matches
-                            currentIndex: root.selectedIndex
-                            spacing: Style.space(2)
-
-                            delegate: Rectangle {
-                                required property var modelData
-                                required property int index
-                                width: list.width
-                                height: root.rowHeight
-                                radius: Style.space(4)
-                                color: root.matches[index] && index === root.selectedIndex ? root.selectedBackground : "transparent"
-
-                                RowLayout {
-                                    anchors.fill: parent
-                                    anchors.leftMargin: Style.space(8)
-                                    anchors.rightMargin: Style.space(8)
-                                    spacing: Style.space(12)
-
-                                    Text {
-                                        Layout.preferredWidth: Math.round(list.width * 0.6)
-                                        text: modelData.label
-                                        color: root.matches[index] && index === root.selectedIndex ? root.selectedText : root.foreground
-                                        font.family: root.fontFamily
-                                        font.pixelSize: Style.font.body
-                                        elide: Text.ElideRight
-                                    }
-
-                                    Text {
-                                        Layout.fillWidth: true
-                                        text: modelData.description
-                                        color: root.foreground
-                                        opacity: 0.55
-                                        font.family: root.fontFamily
-                                        font.pixelSize: Style.font.caption
-                                        elide: Text.ElideRight
-                                        horizontalAlignment: Text.AlignRight
-                                    }
-                                }
-
-                                MouseArea {
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    onClicked: {
-                                        root.selectedIndex = index
-                                        root.activateSelected()
-                                    }
-                                    onEntered: root.selectedIndex = index
-                                }
+                        onAccepted: {
+                            if (filteredScripts.length > 0) {
+                                runScript(filteredScripts[0])
+                            } else {
+                                root.hide()
                             }
                         }
                     }
                 }
+
+                // Script list
+                ListView {
+                    id: scriptList
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    model: filteredScripts
+                    clip: true
+
+                    delegate: ScriptItem {
+                        script: modelData
+                        onActivated: {
+                            runScript(script)
+                        }
+                    }
+
+                    ScrollBar.vertical: ScrollBar {
+                        policy: ScrollBar.AsNeeded
+                    }
+
+                    focus: true
+                    Keys.onPressed: (event) => {
+                        if (event.key === Qt.Key_Escape) {
+                            root.hide()
+                            event.accepted = true
+                        } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                            if (scriptList.currentIndex >= 0 && scriptList.currentIndex < filteredScripts.length) {
+                                runScript(filteredScripts[scriptList.currentIndex])
+                            }
+                            event.accepted = true
+                        } else if (event.key === Qt.Key_Down) {
+                            scriptList.currentIndex = Math.min(scriptList.currentIndex + 1, filteredScripts.length - 1)
+                            event.accepted = true
+                        } else if (event.key === Qt.Key_Up) {
+                            scriptList.currentIndex = Math.max(scriptList.currentIndex - 1, 0)
+                            event.accepted = true
+                        }
+                    }
+                }
+
+                // Status bar
+                Item {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 24
+
+                    Text {
+                        anchors.fill: parent
+                        anchors.margins: Style.spacing.small
+                        text: filteredScripts.length + " script" + (filteredScripts.length !== 1 ? "s" : "") + " found"
+                        font: Style.font.menuFamily
+                        color: Style.color.textMuted
+                        verticalAlignment: Text.AlignVCenter
+                        horizontalAlignment: Text.AlignHCenter
+                    }
+                }
             }
         }
+    }
+
+    function open(payloadJson) {
+        _filter = ""
+        filterInput.focus = true
+        scriptList.currentIndex = 0
+        root.show()
+    }
+
+    function close() {
+        root.hide()
+        _filter = ""
     }
 }

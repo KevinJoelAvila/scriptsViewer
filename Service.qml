@@ -1,65 +1,55 @@
-pragma ComponentBehavior: Bound
 import QtQuick
-import Quickshell
-import qs.Commons
+import QtQuick.Layouts
+import QtQuick.Controls
+import qs.Commons as Commons
 
-Item {
-    id: service
+Rectangle {
+    id: root
+    property var script
 
-    required property var shell
+    height: 56
+    width: parent ? parent.width : 500
+    radius: Style.cornerRadius
+    color: scriptList && scriptList.currentIndex === index ? Style.color.surfaceVariant : "transparent"
 
-    property bool ready: false
-    property string scriptsDir: Quickshell.env("HOME") + "/.local/bin"
+    ColumnLayout {
+        anchors.fill: parent
+        anchors.margins: Style.spacing.medium
+        spacing: 2
 
-    ListModel {
-        id: scriptModel
-    }
-
-    signal invoke
-
-    Process {
-        id: scanner
-        running: false
-        command: ["sh", "-c",
-            "for f in \"$HOME/.local/bin\"/*; do " +
-            "[ -f \"$f\" ] && [ -x \"$f\" ] || continue; " +
-            "n=$(grep -m1 -oP '^\\s*scName\\s*=\\s*\\K.*' \"$f\" 2>/dev/null); " +
-            "d=$(grep -m1 -oP '^\\s*scDescription\\s*=\\s*\\K.*' \"$f\" 2>/dev/null); " +
-            "printf '%s\\t%s\\t%s\\n' \"$(basename \"$f\")\" \"$n\" \"$d\"; done"]
-
-        stdout: SplitParser {
-            onRead: function(line) {
-                const parts = line.split("\t")
-                if (parts.length < 1 || !parts[0]) return
-                scriptModel.append({
-                    name: parts[0],
-                    label: parts[1] && parts[1].length ? parts[1] : parts[0],
-                    description: parts[2] || "",
-                    path: service.scriptsDir + "/" + parts[0]
-                })
-            }
+        Text {
+            Layout.fillWidth: true
+            text: script.name
+            font: Style.font.menuFamily
+            color: root.barForeground
+            elide: Text.ElideRight
+            fontSizeMode: Text.SingleLine
+            font.pixelSize: 14
         }
-        onExited: service.ready = true
+
+        Text {
+            Layout.fillWidth: true
+            text: script.description
+            font: Style.font.menuFamily
+            color: Style.color.textMuted
+            elide: Text.ElideRight
+            fontSizeMode: Text.SingleLine
+            font.pixelSize: 12
+        }
     }
 
-    Process {
-        id: runner
-        command: []
-    }
-
-    function rescan() {
-        service.ready = false
-        scriptModel.clear()
-        scanner.running = true
-    }
-
-    function run(path) {
-        if (!path || path.indexOf(service.scriptsDir + "/") !== 0) return
-        runner.command = [path]
-        runner.running = true
-    }
-
-    Component.onCompleted: {
-        rescan()
+    MouseArea {
+        anchors.fill: parent
+        hoverEnabled: true
+        onClicked: {
+            scriptList.currentIndex = index
+            activated()
+        }
+        onEntered: {
+            color = Style.color.surfaceVariant + "60"
+        }
+        onExited: {
+            color = scriptList.currentIndex === index ? Style.color.surfaceVariant : "transparent"
+        }
     }
 }
