@@ -9,7 +9,7 @@
   "kinds": ["service", "menu"],
   "keepLoaded": true,
   "entryPoints": {
-    "service": "shell/Service.qml",
-    "menu": "shell/Launcher.qml"
+    "service": "Service.qml",
+    "menu": "Launcher.qml"
   }
 }

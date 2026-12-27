@@ -1,55 +1,117 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Layouts
 import Quickshell
+import qs.Commons
+import qs.Commons as Commons
+import qs.Ui
 
-Scope {
+Item {
     id: root
     required property var service
     required property var shell
 
     property var matches: []
+    property bool opened: false
+    property string filterText: ""
+    property int selectedIndex: 0
 
-    IpcHandler {
-        target: "io.github.kevinjoelavila.script-viewer"
-        function toggle(): void { window.visible ? window.hide() : window.show() }
+    property color menuBackground: Commons.Color.menu.background
+    property color menuForeground: Commons.Color.menu.text
+    property color menuBorder: Commons.Color.menu.border
+    property color menuSelectedBackground: Commons.Color.menu.selectedBackground
+    property color menuSelectedText: Commons.Color.menu.selectedText
+    property string menuFontFamily: Style.font.menuFamily
+
+    function open(payloadJson) {
+        var payload = ({})
+        try { payload = JSON.parse(payloadJson || "{}") } catch (e) { payload = ({}) }
+
+        root.filterText = ""
+        root.selectedIndex = 0
+        root.matches = root.getAllScripts("")
+        root.opened = true
+        root.refresh()
+
+        Qt.callLater(function() { filterInput.forceActiveFocus() })
+    }
+
+    function close() {
+        root.opened = false
+        root.filterText = ""
+        root.selectedIndex = 0
+    }
+
+    function getAllScripts(query) {
+        const out = []
+        const q = (query || "").trim().toLowerCase()
+        for (let i = 0; i < service.scriptModel.count; i++) {
+            const e = service.scriptModel.get(i)
+            if (!q || e.label.toLowerCase().includes(q) || e.description.toLowerCase().includes(q))
+                out.push(e)
+        }
+        return out
+    }
+
+    function refresh() {
+        root.matches = root.getAllScripts(root.filterText)
+        if (root.matches.length > 0 && root.selectedIndex >= root.matches.length)
+            root.selectedIndex = root.matches.length - 1
+        else if (root.selectedIndex < 0)
+            root.selectedIndex = 0
+    }
+
+    function activateSelected() {
+        if (root.selectedIndex < 0 || root.selectedIndex >= root.matches.length) return
+        const item = root.matches[root.selectedIndex]
+        service.run(item.path)
+        root.close()
+    }
+
+    function select(delta) {
+        if (root.matches.length === 0) return
+        var from = root.selectedIndex + delta
+        if (from < 0) from = root.matches.length - 1
+        if (from >= root.matches.length) from = 0
+        root.selectedIndex = from
     }
 
     Connections {
         target: service
-        function onInvoke() { window.show() }
+        function onInvoke() {
+            root.open("{}")
+        }
     }
 
-    Window {
-        id: window
-        color: "transparent"
-        flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
-        width: 720
-        height: Math.min(560, 60 + 44 * Math.max(1, root.matches.length))
+    OverlayWindow {
+        id: panel
+        shown: root.opened
 
-        onVisibleChanged: if (visible) { input.text = ""; input.forceActiveFocus() }
-
-        function show() { root.refresh(); window.visible = true }
-        function hide() { window.visible = false }
+        WlrLayershell.namespace: "omarchy-script-viewer"
 
         Rectangle {
             anchors.fill: parent
-            radius: 8
-            color: shell.background || "transparent"
-            border.color: shell.foreground || "#ffffff"
+            color: root.menuBackground
+            border.color: root.menuBorder
             border.width: 1
+            radius: Style.cornerRadius
 
             ColumnLayout {
                 anchors.fill: parent
-                anchors.margins: 8
-                spacing: 8
+                anchors.margins: Style.space(8)
+                spacing: Style.space(8)
 
-                TextField {
-                    id: input
+                FilterInput {
+                    id: filterInput
                     Layout.fillWidth: true
                     placeholderText: "Search scripts..."
-                    color: shell.foreground || "#ffffff"
-                    onTextChanged: root.refresh()
+                    color: root.menuForeground
+                    font.family: root.menuFontFamily
+                    font.pixelSize: Style.font.heading
+                    onTextChanged: {
+                        root.filterText = text
+                        root.refresh()
+                    }
+                    keyHandler: keyCatcher
                 }
 
                 ListView {
@@ -57,39 +119,50 @@ Scope {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     clip: true
-                    model: root.matches
-                    currentIndex: list.activeFocus ? 0 : -1
+                    model: ListModel {
+                        id: matchesModel
+                        Component.onCompleted: {
+                            for (let i = 0; i < root.matches.length; i++) {
+                                append({
+                                    label: root.matches[i].label,
+                                    description: root.matches[i].description,
+                                    path: root.matches[i].path
+                                })
+                            }
+                        }
+                    }
+                    currentIndex: root.selectedIndex
+                    spacing: Style.space(2)
 
                     delegate: Rectangle {
-                        id: row
-                        required property var modelData
                         required property int index
                         width: list.width
-                        height: 44
-                        radius: 4
-                        color: index === list.currentIndex ? (shell.barForeground || "#ffffff") : "transparent"
+                        height: Style.space(44)
+                        radius: Style.space(4)
+                        color: root.matches[index] && index === root.selectedIndex ? root.menuSelectedBackground : "transparent"
 
                         RowLayout {
                             anchors.fill: parent
-                            anchors.leftMargin: 8
-                            anchors.rightMargin: 8
-                            spacing: 12
+                            anchors.leftMargin: Style.space(8)
+                            anchors.rightMargin: Style.space(8)
+                            spacing: Style.space(12)
 
                             Text {
-                                Layout.preferredWidth: 240
-                                text: row.modelData.label
-                                color: shell.foreground || "#ffffff"
-                                font.family: shell.fontFamily || "sans-serif"
-                                font.pixelSize: 14
+                                Layout.preferredWidth: Math.round(list.width * 0.6)
+                                text: modelData.label
+                                color: root.matches[index] && index === root.selectedIndex ? root.menuSelectedText : root.menuForeground
+                                font.family: root.menuFontFamily
+                                font.pixelSize: Style.font.body
                                 elide: Text.ElideRight
                             }
 
                             Text {
                                 Layout.fillWidth: true
-                                text: row.modelData.description
-                                color: shell.foreground ? Qt.darker(shell.foreground, 0.6) : "#aaaaaa"
-                                font.family: shell.fontFamily || "sans-serif"
-                                font.pixelSize: 12
+                                text: modelData.description
+                                color: root.menuForeground
+                                opacity: 0.55
+                                font.family: root.menuFontFamily
+                                font.pixelSize: Style.font.caption
                                 elide: Text.ElideRight
                                 horizontalAlignment: Text.AlignRight
                             }
@@ -97,31 +170,40 @@ Scope {
 
                         MouseArea {
                             anchors.fill: parent
-                            onClicked: { service.run(row.modelData.path); window.hide() }
+                            hoverEnabled: true
+                            onClicked: {
+                                root.selectedIndex = index
+                                root.activateSelected()
+                            }
+                            onEntered: root.selectedIndex = index
                         }
                     }
 
                     keyNavigationEnabled: true
-                    Keys.onReturnPressed: {
-                        if (list.currentIndex >= 0) {
-                            service.run(list.currentItem.modelData.path)
-                            window.hide()
-                        }
-                    }
-                    Keys.onEscapePressed: window.hide()
                 }
             }
         }
     }
 
-    function refresh() {
-        const q = input.text.trim().toLowerCase()
-        const out = []
-        for (let i = 0; i < service.scriptModel.count; i++) {
-            const e = service.scriptModel.get(i)
-            if (!q || e.label.toLowerCase().includes(q) || e.description.toLowerCase().includes(q))
-                out.push(e)
+    Item {
+        id: keyCatcher
+        anchors.fill: parent
+        z: 1
+
+        Keys.onPressed: function(event) {
+            if (event.key === Qt.Key_Escape) {
+                root.close()
+                event.accepted = true
+            } else if (event.key === Qt.Key_Down || Util.readingKey(event) === Qt.Key_Right) {
+                root.select(1)
+                event.accepted = true
+            } else if (event.key === Qt.Key_Up || Util.readingKey(event) === Qt.Key_Left) {
+                root.select(-1)
+                event.accepted = true
+            } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                root.activateSelected()
+                event.accepted = true
+            }
         }
-        root.matches = out
     }
 }

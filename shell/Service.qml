@@ -1,6 +1,7 @@
-pragma Singleton
+pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
+import qs.Commons
 
 Item {
     id: service
@@ -8,7 +9,6 @@ Item {
     required property var shell
 
     property bool ready: false
-    property string hotkey: "Super+F9"
     property string scriptsDir: Quickshell.env("HOME") + "/.local/bin"
 
     ListModel {
@@ -27,9 +27,8 @@ Item {
             "d=$(grep -m1 -oP '^\\s*scDescription\\s*=\\s*\\K.*' \"$f\" 2>/dev/null); " +
             "printf '%s\\t%s\\t%s\\n' \"$(basename \"$f\")\" \"$n\" \"$d\"; done"]
 
-        SplitParser {
-            parent: scanner
-            onRead: line => {
+        stdout: SplitParser {
+            onRead: function(line) {
                 const parts = line.split("\t")
                 if (parts.length < 1 || !parts[0]) return
                 scriptModel.append({
@@ -62,9 +61,5 @@ Item {
 
     Component.onCompleted: {
         rescan()
-        Quickshell.hotkey.bind(service.hotkey, () => {
-            service.rescan()
-            service.invoke()
-        })
     }
 }
