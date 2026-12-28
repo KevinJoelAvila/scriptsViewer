@@ -1,12 +1,18 @@
 import Quickshell
 
-Overlay {
+PanelWindow {
     id: root
 
-    anchors: true
-    layer {
-        effect: "layer"
-        opacity: 1.0
+    anchors {
+        allEdges: true
+    }
+
+    layer.effect: "layer"
+
+    MouseArea {
+        anchors.fill: parent
+        acceptedButtons: Qt.AllButtons
+        onClicked: root.close()
     }
 
     Rectangle {
@@ -14,11 +20,12 @@ Overlay {
         color: "#1e1e2e"
         opacity: 0.95
 
-        Label {
+        Text {
+            id: greeting
             anchors.centerIn: parent
             text: "Hola Mundo"
-            font.pixelSize: 24
             color: "#cdd6f4"
+            font.pixelSize: 24
         }
     }
 }
