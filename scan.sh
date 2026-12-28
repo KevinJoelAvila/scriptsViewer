@@ -11,6 +11,7 @@ shopt -s nullglob
 for f in "$dir"/*; do
   [[ -f "$f" ]] || continue
   [[ -x "$f" ]] || continue
+  [[ -L "$f" ]] && continue
 
   name=$(basename -- "$f")
 
