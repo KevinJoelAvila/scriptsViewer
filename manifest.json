@@ -8,6 +8,5 @@
   "kinds": ["overlay"],
   "entryPoints": {
     "overlay": "ScriptViewer.qml"
-  },
-  "defaults": {}
+  }
 }
