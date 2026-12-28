@@ -1,21 +1,22 @@
 import Quickshell
-import Quickshell.Io
+import Quickshell.Wayland
 import QtQuick
+import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 
-Item {
+PanelWindow {
   id: root
 
-  // Injected by omarchy-shell when the plugin is loaded.
+  // Inyectadas por omarchy-shell al cargar el plugin.
   property string omarchyPath: Quickshell.env("OMARCHY_PATH")
   property var shell: null
   property var manifest: null
 
-  // Lifecycle state.
+  // Ciclo de vida.
   property bool opened: false
 
-  // Theme tokens (misma sección [menu] que usa el menú de Super + K).
+  // Tokens del tema.
   property color background: Commons.Color.menu.background
   property color foreground: Commons.Color.menu.text
   property color scrim: Commons.Color.menu.scrim
@@ -24,102 +25,103 @@ Item {
   readonly property int cornerRadius: Style.cornerRadius
   property string fontFamily: Style.font.menuFamily
   property int contentMargin: Style.spacing.panelPadding
-  property int cardWidth: Math.min(Style.space(560), panel.width - Style.gapsOut * 2)
-  property int cardHeight: Math.min(Style.space(320), panel.height - Style.gapsOut * 2)
+
+  // Propiedades de la ventana.
+  visible: root.opened
+  color: "transparent"
+  exclusionMode: ExclusionMode.Ignore
+
+  anchors {
+    top: true
+    bottom: true
+    left: true
+    right: true
+  }
+
+  WlrLayershell.namespace: "omarchy-script-viewer"
+  WlrLayershell.layer: WlrLayer.Overlay
+  WlrLayershell.keyboardFocus: root.opened ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
   function open(payloadJson) {
+    console.log("ScriptViewer: open() called")
     root.opened = true
   }
 
   function close() {
+    console.log("ScriptViewer: close() called")
     root.opened = false
   }
 
-  function toggle() {
-    if (root.opened) root.close()
-    else root.open("{}")
+  function dismiss() {
+    root.opened = false
   }
 
-  OverlayWindow {
-    id: panel
-    shown: root.opened
-    WlrLayershell.namespace: "omarchy-script-viewer"
+  Rectangle {
+    anchors.fill: parent
+    color: root.scrim
+  }
 
-    // Fondo oscuro translúcido, igual que el scrim del menú.
-    Rectangle {
-      anchors.fill: parent
-      color: root.scrim
-    }
+  MouseArea {
+    anchors.fill: parent
+    onClicked: root.dismiss()
+  }
 
-    // Clic fuera de la tarjeta = cerrar.
+  BorderSurface {
+    id: card
+    width: Style.space(560)
+    height: Style.space(320)
+    radius: root.cornerRadius
+    anchors.centerIn: parent
+    color: root.background
+    borderSpec: root.borderSpec
+    padding: root.contentMargin
+
     MouseArea {
       anchors.fill: parent
-      onClicked: root.close()
+      onClicked: {}
     }
 
-    // Tarjeta centrada con la misma superficie que el menú de Super + K.
-    BorderSurface {
-      id: card
-      shadowSection: "menu"
-      width: root.cardWidth
-      height: root.cardHeight
-      radius: root.cornerRadius
+    Item {
+      id: keyCatcher
+      anchors.fill: parent
+      focus: true
+
+      Keys.onPressed: function(event) {
+        if (event.key === Qt.Key_Escape) {
+          root.dismiss()
+          event.accepted = true
+        }
+      }
+    }
+
+    Column {
       anchors.centerIn: parent
-      color: root.background
-      fillGradient: Commons.Color.menu.backgroundGradient
-      texture: Border.texture("menu")
-      borderSpec: root.borderSpec
-      padding: root.contentMargin
+      spacing: Style.space(12)
 
-      // Evita que el clic dentro de la tarjeta se propague al MouseArea de fuera.
-      MouseArea {
-        anchors.fill: parent
-        onClicked: {}
+      Text {
+        text: "Script Viewer"
+        color: root.foreground
+        font.family: root.fontFamily
+        font.pixelSize: Style.font.title
+        horizontalAlignment: Text.AlignHCenter
       }
 
-      // Captura de teclado para Escape.
-      Item {
-        id: keyCatcher
-        anchors.fill: parent
-        focus: true
-
-        Keys.onPressed: function(event) {
-          if (event.key === Qt.Key_Escape) {
-            root.close()
-            event.accepted = true
-          }
-        }
+      Text {
+        text: "Overlay abierto correctamente"
+        color: root.foreground
+        opacity: 0.7
+        font.family: root.fontFamily
+        font.pixelSize: Style.font.body
+        horizontalAlignment: Text.AlignHCenter
       }
 
-      Column {
-        anchors.centerIn: parent
-        spacing: Style.space(12)
-
-        Text {
-          text: "Script Viewer"
-          color: root.foreground
-          font.family: root.fontFamily
-          font.pixelSize: Style.font.title
-          horizontalAlignment: Text.AlignHCenter
-        }
-
-        Text {
-          text: "Overlay abierto correctamente"
-          color: root.foreground
-          opacity: 0.7
-          font.family: root.fontFamily
-          font.pixelSize: Style.font.body
-          horizontalAlignment: Text.AlignHCenter
-        }
-
-        Text {
-          text: "Pulsa Escape o haz clic fuera para cerrar"
-          color: root.foreground
-          opacity: 0.5
-          font.family: root.fontFamily
-          font.pixelSize: Style.font.small
-          horizontalAlignment: Text.AlignHCenter
-        }
+      Text {
+        text: "Pulsa Escape o haz clic fuera para cerrar"
+        color: root.foreground
+        opacity: 0.5
+        font.family: root.fontFamily
+        font.pixelSize: Style.font.small
+        horizontalAlignment: Text.AlignHCenter
       }
     }
   }
