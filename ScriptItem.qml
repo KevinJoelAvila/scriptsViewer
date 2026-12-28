@@ -1,16 +1,24 @@
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Controls
-import qs.Commons as Commons
+import qs.Commons
 
 Rectangle {
     id: root
-    property var script
+
+    required property var script
+    property int index
+    signal activated()
 
     height: 56
     width: parent ? parent.width : 500
     radius: Style.cornerRadius
-    color: scriptList && scriptList.currentIndex === index ? Style.color.surfaceVariant : "transparent"
+
+    color: {
+        if (scriptList && scriptList.currentIndex === index) {
+            return Style.color.surfaceVariant
+        }
+        return "transparent"
+    }
 
     ColumnLayout {
         anchors.fill: parent
@@ -19,37 +27,43 @@ Rectangle {
 
         Text {
             Layout.fillWidth: true
-            text: script.name
+            text: root.script.name
             font: Style.font.menuFamily
             color: root.barForeground
             elide: Text.ElideRight
-            fontSizeMode: Text.SingleLine
+            maximumLineCount: 1
             font.pixelSize: 14
         }
 
         Text {
             Layout.fillWidth: true
-            text: script.description
+            text: root.script.description
             font: Style.font.menuFamily
             color: Style.color.textMuted
             elide: Text.ElideRight
-            fontSizeMode: Text.SingleLine
+            maximumLineCount: 1
             font.pixelSize: 12
         }
     }
+
+    property color barForeground: Style.color.text
 
     MouseArea {
         anchors.fill: parent
         hoverEnabled: true
         onClicked: {
-            scriptList.currentIndex = index
-            activated()
+            scriptList.currentIndex = root.index
+            root.activated()
         }
         onEntered: {
-            color = Style.color.surfaceVariant + "60"
+            root.color = Style.color.surfaceVariant + "60"
         }
         onExited: {
-            color = scriptList.currentIndex === index ? Style.color.surfaceVariant : "transparent"
+            if (scriptList && scriptList.currentIndex === root.index) {
+                root.color = Style.color.surfaceVariant
+            } else {
+                root.color = "transparent"
+            }
         }
     }
 }
